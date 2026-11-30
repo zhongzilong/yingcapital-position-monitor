@@ -30,8 +30,11 @@ class MultiTraderConfigurationTests(unittest.TestCase):
                 if item["enabled"]
             ],
         )
-        self.assertEqual(len(settings_list), 8)
-        self.assertEqual(len({item.state_path for item in settings_list}), 8)
+        enabled_count = sum(1 for item in traders if item["enabled"])
+        self.assertEqual(len(settings_list), enabled_count)
+        self.assertEqual(
+            len({item.state_path for item in settings_list}), enabled_count
+        )
 
     def test_telegram_message_contains_required_trade_fields(self) -> None:
         settings = Settings(
@@ -41,6 +44,7 @@ class MultiTraderConfigurationTests(unittest.TestCase):
             state_path=Path(".runtime/test.json"),
             telegram_bot_token="token",
             telegram_chat_id="chat",
+            feishu_webhook_url="https://open.feishu.cn/open-apis/bot/v2/hook/test",
         )
         event = TradeEvent(
             order_fingerprint="sky-event",
@@ -75,6 +79,7 @@ class MultiTraderConfigurationTests(unittest.TestCase):
             state_path=Path(".runtime/test.json"),
             telegram_bot_token="token",
             telegram_chat_id="chat",
+            feishu_webhook_url="https://open.feishu.cn/open-apis/bot/v2/hook/test",
         )
         event = TradeEvent(
             order_fingerprint="existing-sky-cl-event",
@@ -117,6 +122,7 @@ class MultiTraderConfigurationTests(unittest.TestCase):
             state_path=Path(".runtime/test.json"),
             telegram_bot_token="token",
             telegram_chat_id="chat",
+            feishu_webhook_url="https://open.feishu.cn/open-apis/bot/v2/hook/test",
         )
         event = TradeEvent(
             order_fingerprint="luke-ethusdc-buy",

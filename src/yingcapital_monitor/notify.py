@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -52,7 +53,7 @@ def render_event(event: TradeEvent, settings: Settings) -> str:
     )
 
 
-class TelegramNotifier:
+class Notifier:
     def __init__(self, settings: Settings, *, timeout: float = 20) -> None:
         self.settings = settings
         self.timeout = timeout
@@ -77,3 +78,31 @@ class TelegramNotifier:
                 result.get("description") if isinstance(result, dict) else "响应无效"
             )
             raise RuntimeError(f"Telegram 发送失败：{description}")
+
+    def send_feishu(self, event: TradeEvent) -> None:
+        payload = json.dumps(
+            {
+                "msg_type": "text",
+                "content": {"text": render_event(event, self.settings)},
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            url=self.settings.feishu_webhook_url,
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/json; charset=utf-8"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            error.read()
+            raise RuntimeError(f"飞书发送失败：HTTP {error.code}") from error
+        if not isinstance(result, dict) or result.get("code") != 0:
+            message = result.get("msg") if isinstance(result, dict) else "响应无效"
+            raise RuntimeError(f"飞书发送失败：{message}")
+
+
+# 兼容旧测试与导入路径。
+TelegramNotifier = Notifier

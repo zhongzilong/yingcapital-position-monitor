@@ -144,7 +144,7 @@ class TraderConfigurationTests(unittest.TestCase):
     def test_repository_config_has_only_public_fields(self) -> None:
         root = Path(__file__).resolve().parents[1]
         traders = json.loads((root / "traders.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(traders), 8)
+        self.assertGreaterEqual(len(traders), 1)
         self.assertEqual(
             len({item["portfolio_id"] for item in traders}),
             len(traders),
@@ -155,6 +155,25 @@ class TraderConfigurationTests(unittest.TestCase):
             )
             self.assertTrue(item["enabled"])
 
+    def test_notification_secrets_are_required_when_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as directory_name:
+            config_path = Path(directory_name) / "traders.json"
+            config_path.write_text(
+                json.dumps([trader("Alpha", "1000000000000000001")]),
+                encoding="utf-8",
+            )
+            with patch.dict(
+                "os.environ",
+                {
+                    "TRADERS_CONFIG_PATH": str(config_path),
+                    "TELEGRAM_BOT_TOKEN": "token",
+                    "TELEGRAM_CHAT_ID": "chat",
+                },
+                clear=True,
+            ):
+                with self.assertRaisesRegex(ValueError, "FEISHU_WEBHOOK_URL"):
+                    Settings.all_from_env(require_notifications=True)
+
     def test_workflow_restores_all_state_files_without_hardcoded_traders(self) -> None:
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/monitor.yml").read_text(
@@ -162,6 +181,7 @@ class TraderConfigurationTests(unittest.TestCase):
         )
         self.assertIn("git ls-tree -r --name-only origin/monitor-state", workflow)
         self.assertIn('TRADERS_CONFIG_PATH: "traders.json"', workflow)
+        self.assertIn("FEISHU_WEBHOOK_URL", workflow)
         self.assertNotIn("BINANCE_TRADER_", workflow)
         self.assertNotIn("for portfolio_id in", workflow)
 

@@ -3,16 +3,24 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
-from yingcapital_monitor.app import run_monitor, run_monitors
+from yingcapital_monitor.app import _deliver_pending, run_monitor, run_monitors
 from yingcapital_monitor.binance import (
     BinanceOperationsSnapshot,
     OperationDataUnavailable,
 )
 from yingcapital_monitor.config import Settings
-from yingcapital_monitor.state import MonitorState, load_state, save_state
+from yingcapital_monitor.models import TradeEvent
+from yingcapital_monitor.notify import Notifier
+from yingcapital_monitor.state import (
+    MonitorState,
+    PendingNotification,
+    load_state,
+    save_state,
+)
 
 
 TRADERS = (
@@ -143,6 +151,7 @@ def make_settings(directory: Path) -> tuple[Settings, ...]:
             state_path=directory / f"{portfolio_id}.json",
             telegram_bot_token="not-a-real-token",
             telegram_chat_id="6545798564",
+            feishu_webhook_url="https://open.feishu.cn/open-apis/bot/v2/hook/test",
         )
         for portfolio_id, name in TRADERS
     )
@@ -194,9 +203,13 @@ class MonitorTests(unittest.TestCase):
                     side_effect=fetch,
                 ),
                 patch(
-                    "yingcapital_monitor.app.TelegramNotifier.send_telegram",
+                    "yingcapital_monitor.app.Notifier.send_telegram",
                     autospec=True,
                     side_effect=capture,
+                ),
+                patch(
+                    "yingcapital_monitor.app.Notifier.send_feishu",
+                    autospec=True,
                 ),
             ):
                 # 先模拟原有七位已存在的基准。
@@ -299,6 +312,7 @@ class MonitorTests(unittest.TestCase):
                 state_path=configured.state_path,
                 telegram_bot_token=configured.telegram_bot_token,
                 telegram_chat_id=configured.telegram_chat_id,
+                feishu_webhook_url=configured.feishu_webhook_url,
             )
 
             with (
@@ -306,9 +320,8 @@ class MonitorTests(unittest.TestCase):
                     "yingcapital_monitor.app.BinanceClient.fetch_operations",
                     return_value=live_snapshot,
                 ),
-                patch(
-                    "yingcapital_monitor.app.TelegramNotifier.send_telegram"
-                ) as send,
+                patch("yingcapital_monitor.app.Notifier.send_telegram") as send,
+                patch("yingcapital_monitor.app.Notifier.send_feishu"),
             ):
                 self.assertEqual(run_monitor(configured), 0)
                 before = load_state(
@@ -343,12 +356,57 @@ class MonitorTests(unittest.TestCase):
                     "yingcapital_monitor.app.BinanceClient.fetch_operations",
                     side_effect=OperationDataUnavailable("data=null"),
                 ),
-                patch("yingcapital_monitor.app.TelegramNotifier.send_telegram"),
+                patch("yingcapital_monitor.app.Notifier.send_telegram"),
+                patch("yingcapital_monitor.app.Notifier.send_feishu"),
             ):
                 self.assertEqual(run_monitor(configured), 1)
 
             after = json.loads(configured.state_path.read_text(encoding="utf-8"))
             self.assertEqual(after, before)
+
+    def test_deliver_pending_sends_feishu_for_legacy_telegram_only_state(self) -> None:
+        with tempfile.TemporaryDirectory() as directory_name:
+            configured = make_settings(Path(directory_name))[0]
+            event = TradeEvent(
+                order_fingerprint="legacy-pending",
+                action="OPEN_LONG",
+                symbol="BTCUSDT",
+                base_asset="BTC",
+                quote_asset="USDT",
+                side="BUY",
+                position_side="LONG",
+                order_type="MARKET",
+                executed_qty=Decimal("1"),
+                avg_price=Decimal("100"),
+                total_pnl=Decimal("0"),
+                order_time=1000,
+                order_update_time=1000,
+            )
+            state = MonitorState(
+                portfolio_id=configured.portfolio_id,
+                initialized=True,
+                pending=[
+                    PendingNotification(
+                        event=event,
+                        delivered={"telegram": True, "feishu": False},
+                    )
+                ],
+            )
+            save_state(configured.state_path, state)
+            state = load_state(configured.state_path, configured.portfolio_id)
+            notifier = Notifier(configured)
+
+            with (
+                patch.object(notifier, "send_telegram") as send_telegram,
+                patch.object(notifier, "send_feishu") as send_feishu,
+            ):
+                errors = _deliver_pending(state, configured, notifier)
+
+            self.assertEqual(errors, [])
+            send_telegram.assert_not_called()
+            send_feishu.assert_called_once()
+            restored = load_state(configured.state_path, configured.portfolio_id)
+            self.assertEqual(restored.pending, [])
 
 
 if __name__ == "__main__":

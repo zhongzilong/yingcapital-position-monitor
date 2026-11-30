@@ -63,13 +63,13 @@
 
 1. 缺少某位交易员的状态文件时，第一次成功读取只建立该交易员的基准，不通知历史记录。
 2. 升级前熬鹰资本的 state.json 会迁移到其项目 ID 文件，保留原基准和去重信息。
-3. 新事件先写入对应状态文件再发送；Telegram 临时失败时只重试该交易员的待发事件。
+3. 新事件先写入对应状态文件再发送；Telegram 或飞书临时失败时只重试该交易员对应通道的待发事件。
 4. 一个接口失败不会阻止其他交易员继续检查，但工作流最终会标记失败以便发现问题。
 5. positionShow 不控制操作记录监控。仓位隐藏时，只要独立操作记录接口有效，仍正常处理。
 6. data=null、HTTP 错误或格式异常时保留该交易员原状态，不产生虚假提醒。
 7. 暂停或从名单删除只停止检查，不删除 `monitor-state` 分支中的历史状态。
 
-Telegram 通知包含交易员昵称、交易对、开多/开空/平多/平空；单向持仓则显示币安网页的“做多/做空”方向并注明开平仓未公开。通知还包含成交价格、成交数量、名义价值、操作时间、订单类型和项目 ID。
+Telegram 与飞书通知内容相同，包含交易员昵称、交易对、开多/开空/平多/平空；单向持仓则显示币安网页的“做多/做空”方向并注明开平仓未公开。通知还包含成交价格、成交数量、名义价值、操作时间、订单类型和项目 ID。
 
 “操作时间”使用币安同一条操作记录的 `orderUpdateTime`（成交/最新操作时间），与网页显示一致；仅当该字段缺失或无效时才回退到 `orderTime`（原始下单时间）。时间戳按 UTC 解析后通过 IANA `America/New_York` 时区转换，自动处理夏令时。
 
@@ -102,7 +102,7 @@ Telegram 通知包含交易员昵称、交易对、开多/开空/平多/平空�
 
 只保留 `.github/workflows/monitor.yml` 一个工作流，由现有 Cloudflare Worker Cron Trigger 每 2 分钟通过 `workflow_dispatch` 触发；工作流仍可手动运行。
 
-八位交易员共用现有 TELEGRAM_BOT_TOKEN 和 TELEGRAM_CHAT_ID 两个 Repository Secrets，无需新增密钥或机器人。状态保存在独立 monitor-state 分支。
+所有启用交易员共用三个 Repository Secrets：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`FEISHU_WEBHOOK_URL`。飞书使用群自定义机器人 Webhook（建机器人时选无校验），Webhook 只放 Secrets，不要写入仓库。状态保存在独立 monitor-state 分支。
 
 公开仓库使用标准 ubuntu-slim GitHub-hosted runner。Cloudflare 只负责触发同一个 GitHub Actions 工作流；监控程序仍通过独立去重状态补抓最新记录窗口内的交易。
 

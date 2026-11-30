@@ -17,6 +17,7 @@ class Settings:
     state_path: Path
     telegram_bot_token: str
     telegram_chat_id: str
+    feishu_webhook_url: str
 
     @classmethod
     def all_from_env(
@@ -31,6 +32,7 @@ class Settings:
         )
         telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
         telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+        feishu_webhook_url = os.getenv("FEISHU_WEBHOOK_URL", "").strip()
 
         try:
             with config_path.open("r", encoding="utf-8") as handle:
@@ -80,6 +82,7 @@ class Settings:
                 state_path=state_dir / f"{portfolio_id}.json",
                 telegram_bot_token=telegram_bot_token,
                 telegram_chat_id=telegram_chat_id,
+                feishu_webhook_url=feishu_webhook_url,
             )
             item.validate(
                 require_notifications=require_notifications and enabled
@@ -104,6 +107,7 @@ class Settings:
         required = {
             "TELEGRAM_BOT_TOKEN": self.telegram_bot_token,
             "TELEGRAM_CHAT_ID": self.telegram_chat_id,
+            "FEISHU_WEBHOOK_URL": self.feishu_webhook_url,
         }
         for name, value in required.items():
             if not value:

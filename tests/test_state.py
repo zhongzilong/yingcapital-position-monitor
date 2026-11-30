@@ -135,6 +135,37 @@ class StateTests(unittest.TestCase):
             "BUY_DIRECTION",
         )
         self.assertEqual(restored.pending[0].event.order_fingerprint, "abc123")
+        self.assertEqual(
+            restored.pending[0].delivered,
+            {"telegram": False, "feishu": False},
+        )
+
+    def test_legacy_pending_without_feishu_key_defaults_to_undelivered(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "version": 3,
+                        "portfolio_id": PORTFOLIO_ID,
+                        "initialized": True,
+                        "seen_order_fingerprints": ["abc123"],
+                        "pending": [
+                            {
+                                "event": event().to_dict(),
+                                "delivered": {"telegram": True},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            restored = load_state(path, PORTFOLIO_ID)
+
+        self.assertEqual(
+            restored.pending[0].delivered,
+            {"telegram": True, "feishu": False},
+        )
 
 
 if __name__ == "__main__":

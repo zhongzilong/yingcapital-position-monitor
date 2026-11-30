@@ -13,12 +13,14 @@ from .models import TradeEvent
 STATE_VERSION = 3
 
 
+def _default_delivered() -> dict[str, bool]:
+    return {"telegram": False, "feishu": False}
+
+
 @dataclass
 class PendingNotification:
     event: TradeEvent
-    delivered: dict[str, bool] = field(
-        default_factory=lambda: {"telegram": False}
-    )
+    delivered: dict[str, bool] = field(default_factory=_default_delivered)
 
     def to_dict(self) -> dict[str, Any]:
         return {"event": self.event.to_dict(), "delivered": self.delivered}
@@ -26,9 +28,15 @@ class PendingNotification:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "PendingNotification":
         delivered = raw.get("delivered", {})
+        if not isinstance(delivered, dict):
+            delivered = {}
         return cls(
             event=TradeEvent.from_dict(raw["event"]),
-            delivered={"telegram": bool(delivered.get("telegram", False))},
+            delivered={
+                "telegram": bool(delivered.get("telegram", False)),
+                # 旧状态缺少 feishu 键时视为未发送，下次运行补发飞书。
+                "feishu": bool(delivered.get("feishu", False)),
+            },
         )
 
 

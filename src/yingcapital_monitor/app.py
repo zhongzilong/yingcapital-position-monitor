@@ -10,12 +10,16 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .binance import BinanceClient, BinanceError, OperationDataUnavailable
 from .config import Settings
 from .models import ACTION_LABELS, TradeEvent, parse_orders
-from .notify import TelegramNotifier
+from .notify import Notifier
 from .state import PendingNotification, load_state, save_state
 
 
 LOGGER = logging.getLogger("yingcapital_monitor")
 MAX_SEEN_FINGERPRINTS = 2_000
+DELIVERY_CHANNELS = (
+    ("telegram", "Telegram", "send_telegram"),
+    ("feishu", "飞书", "send_feishu"),
+)
 
 
 def _now(timezone_name: str) -> str:
@@ -30,29 +34,33 @@ def _now(timezone_name: str) -> str:
 def _deliver_pending(
     state,
     settings: Settings,
-    notifier: TelegramNotifier,
+    notifier: Notifier,
 ) -> list[str]:
     errors: list[str] = []
     for item in list(state.pending):
         event_id = item.event.event_id
-        if not item.delivered["telegram"]:
+        for channel_key, channel_label, method_name in DELIVERY_CHANNELS:
+            if item.delivered.get(channel_key):
+                continue
             try:
-                notifier.send_telegram(item.event)
-                item.delivered["telegram"] = True
+                getattr(notifier, method_name)(item.event)
+                item.delivered[channel_key] = True
                 save_state(settings.state_path, state)
                 LOGGER.info(
-                    "[%s] Telegram 已发送：action=%s symbol=%s event=%s",
+                    "[%s] %s 已发送：action=%s symbol=%s event=%s",
                     settings.trader_name,
+                    channel_label,
                     ACTION_LABELS[item.event.action],
                     item.event.symbol,
                     event_id[:12],
                 )
-            except Exception as error:
-                errors.append(f"Telegram {event_id}: {type(error).__name__}")
+            except Exception:
+                errors.append(f"{channel_label} {event_id}: send_failed")
                 LOGGER.error(
-                    "[%s] Telegram 通知失败，将在下次运行重试："
+                    "[%s] %s 通知失败，将在下次运行重试："
                     "event=%s（详细错误已隐藏）",
                     settings.trader_name,
+                    channel_label,
                     event_id[:12],
                 )
 
@@ -75,7 +83,7 @@ def _merge_seen(old: list[str], current: list[str]) -> list[str]:
 
 def run_monitor(settings: Settings) -> int:
     state = load_state(settings.state_path, settings.portfolio_id)
-    notifier = TelegramNotifier(settings)
+    notifier = Notifier(settings)
     delivery_errors = _deliver_pending(state, settings, notifier)
 
     try:
@@ -179,7 +187,7 @@ def run_monitor(settings: Settings) -> int:
         return 1 if delivery_errors else 0
 
     LOGGER.info(
-        "[%s] 检测到 %d 条新增真实操作记录，准备发送 Telegram",
+        "[%s] 检测到 %d 条新增真实操作记录，准备发送 Telegram 与飞书",
         settings.trader_name,
         len(new_orders),
     )
@@ -250,7 +258,7 @@ def check_apis(settings_list: tuple[Settings, ...]) -> int:
 def send_test(settings: Settings) -> int:
     now_milliseconds = int(datetime.now(timezone.utc).timestamp() * 1000)
     event = TradeEvent(
-        order_fingerprint="telegram-connectivity-test",
+        order_fingerprint="notification-connectivity-test",
         action="OPEN_LONG",
         symbol="TESTUSDT",
         base_asset="TEST",
@@ -264,13 +272,16 @@ def send_test(settings: Settings) -> int:
         order_time=now_milliseconds,
         order_update_time=now_milliseconds,
     )
-    try:
-        TelegramNotifier(settings).send_telegram(event)
-        LOGGER.info("Telegram 连通性测试通知已发送")
-        return 0
-    except Exception:
-        LOGGER.error("Telegram 连通性测试失败（详细错误已隐藏）")
-        return 1
+    notifier = Notifier(settings)
+    failures = 0
+    for _channel_key, channel_label, method_name in DELIVERY_CHANNELS:
+        try:
+            getattr(notifier, method_name)(event)
+            LOGGER.info("%s 连通性测试通知已发送", channel_label)
+        except Exception:
+            failures += 1
+            LOGGER.error("%s 连通性测试失败（详细错误已隐藏）", channel_label)
+    return 1 if failures else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -284,7 +295,7 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument(
         "--test-notification",
         action="store_true",
-        help="仅发送一条 Telegram 连通性测试通知",
+        help="发送 Telegram 与飞书连通性测试通知",
     )
     return parser
 
