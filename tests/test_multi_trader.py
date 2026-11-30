@@ -101,17 +101,17 @@ class MultiTraderConfigurationTests(unittest.TestCase):
         self.assertIn("操作方向：开多（多）", message)
         self.assertIn("成交价格：86.1 USDT", message)
         self.assertIn("成交数量：24.64", message)
-        self.assertIn("操作时间：2026-11-16T09:16:54-05:00", message)
-        self.assertNotIn("2026-11-14T16:42:40-05:00", message)
+        self.assertIn("操作时间：2026-11-16 09:16:54", message)
+        self.assertNotIn("2026-11-14 16:42:40", message)
 
     def test_new_york_timezone_observes_daylight_saving_time(self) -> None:
         winter = _format_order_time(1794838614665, "America/New_York")
         summer = _format_order_time(1784131200000, "America/New_York")
-        self.assertEqual(winter, "2026-11-16T09:16:54-05:00")
-        self.assertEqual(summer, "2026-07-15T12:00:00-04:00")
+        self.assertEqual(winter, "2026-11-16 09:16:54")
+        self.assertEqual(summer, "2026-07-15 12:00:00")
         self.assertEqual(
             _format_order_time(1794873088331, "America/New_York"),
-            "2026-11-16T18:51:28-05:00",
+            "2026-11-16 18:51:28",
         )
 
     def test_one_way_mode_message_matches_web_direction_without_claiming_open(self) -> None:

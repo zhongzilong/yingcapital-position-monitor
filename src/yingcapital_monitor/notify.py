@@ -18,7 +18,9 @@ def _format_order_time(milliseconds: int, timezone_name: str) -> str:
     except ZoneInfoNotFoundError:
         selected_timezone = timezone.utc
     value = datetime.fromtimestamp(milliseconds / 1000, tz=timezone.utc)
-    return value.astimezone(selected_timezone).isoformat(timespec="seconds")
+    local = value.astimezone(selected_timezone)
+    # 通知里用空格分隔日期与时间，比 ISO 的 T/+08:00 更易读。
+    return local.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _operation_text(event: TradeEvent) -> str:
