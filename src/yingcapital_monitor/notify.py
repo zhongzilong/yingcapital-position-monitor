@@ -107,7 +107,7 @@ def render_telegram_html(event: TradeEvent, settings: Settings) -> str:
         ("数据源", fields["source"]),
     ]
     body = "\n".join(
-        f"<b>{esc(label)}</b>  {esc(value)}" for label, value in rows
+        f"<b>{esc(label)}</b>：{esc(value)}" for label, value in rows
     )
     return f"<b>{esc(fields['title'])}</b>\n\n{body}"
 
@@ -115,17 +115,17 @@ def render_telegram_html(event: TradeEvent, settings: Settings) -> str:
 def build_feishu_card(event: TradeEvent, settings: Settings) -> dict:
     fields = _event_fields(event, settings)
     lines = [
-        f"**交易员** {fields['trader_name']}",
-        f"**交易对** {fields['symbol']}",
-        f"**操作方向** {fields['operation']}",
-        f"**成交价格** {fields['price']}",
-        f"**成交数量** {fields['qty']}",
-        f"**成交价值** {fields['notional']}",
-        f"**订单类型** {fields['order_type']}",
-        f"**已实现盈亏** {fields['pnl']}",
-        f"**操作时间** {fields['operation_time']}",
-        f"**项目 ID** {fields['portfolio_id']}",
-        f"**数据源** {fields['source']}",
+        f"**交易员**：{fields['trader_name']}",
+        f"**交易对**：{fields['symbol']}",
+        f"**操作方向**：{fields['operation']}",
+        f"**成交价格**：{fields['price']}",
+        f"**成交数量**：{fields['qty']}",
+        f"**成交价值**：{fields['notional']}",
+        f"**订单类型**：{fields['order_type']}",
+        f"**已实现盈亏**：{fields['pnl']}",
+        f"**操作时间**：{fields['operation_time']}",
+        f"**项目 ID**：{fields['portfolio_id']}",
+        f"**数据源**：{fields['source']}",
     ]
     return {
         "config": {"wide_screen_mode": True},
