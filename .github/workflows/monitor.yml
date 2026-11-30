@@ -62,15 +62,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
           PYTHONPATH: "src"
-        shell: bash
-        run: |
-          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ] || [ -z "${FEISHU_WEBHOOK_URL}" ]; then
-            set -a
-            # shellcheck disable=SC1091
-            . ./.env.example
-            set +a
-          fi
-          python -m yingcapital_monitor
+        run: python -m yingcapital_monitor
 
       - name: Send test notification
         id: notification_test
@@ -82,15 +74,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
           PYTHONPATH: "src"
-        shell: bash
-        run: |
-          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ] || [ -z "${FEISHU_WEBHOOK_URL}" ]; then
-            set -a
-            # shellcheck disable=SC1091
-            . ./.env.example
-            set +a
-          fi
-          python -m yingcapital_monitor --test-notification
+        run: python -m yingcapital_monitor --test-notification
 
       - name: Persist monitor state
         if: ${{ always() && hashFiles('.runtime/*.json') != '' }}
