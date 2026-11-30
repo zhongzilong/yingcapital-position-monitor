@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import urllib.error
 import urllib.parse
@@ -20,37 +21,131 @@ def _format_order_time(milliseconds: int, timezone_name: str) -> str:
     return value.astimezone(selected_timezone).isoformat(timespec="seconds")
 
 
-def render_event(event: TradeEvent, settings: Settings) -> str:
+def _operation_text(event: TradeEvent) -> str:
     action = ACTION_LABELS[event.action]
     if event.action in {"BUY_DIRECTION", "SELL_DIRECTION"}:
-        operation_text = f"{action}（开平待确认）"
-    elif event.action == "DIRECTION_UNCONFIRMED":
+        return f"{action}（开平待确认）"
+    if event.action == "DIRECTION_UNCONFIRMED":
         side_label = "买入" if event.side == "BUY" else "卖出"
         possibilities = "开多或平空" if event.side == "BUY" else "开空或平多"
-        operation_text = (
-            f"{action}（{side_label}；公开记录无法确认{possibilities}）"
-        )
-    else:
-        direction = "多" if event.action.endswith("LONG") else "空"
-        operation_text = f"{action}（{direction}）"
+        return f"{action}（{side_label}；公开记录无法确认{possibilities}）"
+    direction = "多" if event.action.endswith("LONG") else "空"
+    return f"{action}（{direction}）"
+
+
+def _card_template(action: str) -> str:
+    if action in {"OPEN_LONG", "BUY_DIRECTION"}:
+        return "green"
+    if action in {"OPEN_SHORT", "SELL_DIRECTION"}:
+        return "red"
+    if action.startswith("CLOSE"):
+        return "orange"
+    return "blue"
+
+
+def _event_fields(event: TradeEvent, settings: Settings) -> dict[str, str]:
+    action = ACTION_LABELS[event.action]
     quote_asset = event.quote_asset or "USDT"
     notional_value = event.executed_qty * event.avg_price
+    return {
+        "title": f"【{settings.trader_name}】{action}提醒",
+        "action": action,
+        "trader_name": settings.trader_name,
+        "symbol": event.symbol,
+        "operation": _operation_text(event),
+        "price": f"{decimal_text(event.avg_price)} {quote_asset}",
+        "qty": decimal_text(event.executed_qty),
+        "notional": f"{decimal_text(notional_value)} {quote_asset}",
+        "order_type": event.order_type,
+        "pnl": f"{decimal_text(event.total_pnl)} {quote_asset}",
+        "operation_time": _format_order_time(
+            event.operation_time, settings.timezone
+        ),
+        "portfolio_id": settings.portfolio_id,
+        "source": "币安最新操作记录",
+        "template": _card_template(event.action),
+    }
+
+
+def render_event(event: TradeEvent, settings: Settings) -> str:
+    fields = _event_fields(event, settings)
     return chr(10).join(
         [
-            f"【{settings.trader_name}】{action}提醒",
-            f"交易员：{settings.trader_name}",
-            f"交易对：{event.symbol}",
-            f"操作方向：{operation_text}",
-            f"成交价格：{decimal_text(event.avg_price)} {quote_asset}",
-            f"成交数量：{decimal_text(event.executed_qty)}",
-            f"成交价值：{decimal_text(notional_value)} {quote_asset}",
-            f"订单类型：{event.order_type}",
-            f"已实现盈亏：{decimal_text(event.total_pnl)} {quote_asset}",
-            f"操作时间：{_format_order_time(event.operation_time, settings.timezone)}",
-            f"项目 ID：{settings.portfolio_id}",
-            "数据源：币安最新操作记录",
+            fields["title"],
+            f"交易员：{fields['trader_name']}",
+            f"交易对：{fields['symbol']}",
+            f"操作方向：{fields['operation']}",
+            f"成交价格：{fields['price']}",
+            f"成交数量：{fields['qty']}",
+            f"成交价值：{fields['notional']}",
+            f"订单类型：{fields['order_type']}",
+            f"已实现盈亏：{fields['pnl']}",
+            f"操作时间：{fields['operation_time']}",
+            f"项目 ID：{fields['portfolio_id']}",
+            f"数据源：{fields['source']}",
         ]
     )
+
+
+def render_telegram_html(event: TradeEvent, settings: Settings) -> str:
+    fields = _event_fields(event, settings)
+
+    def esc(value: str) -> str:
+        return html.escape(value, quote=False)
+
+    rows = [
+        ("交易员", fields["trader_name"]),
+        ("交易对", fields["symbol"]),
+        ("操作方向", fields["operation"]),
+        ("成交价格", fields["price"]),
+        ("成交数量", fields["qty"]),
+        ("成交价值", fields["notional"]),
+        ("订单类型", fields["order_type"]),
+        ("已实现盈亏", fields["pnl"]),
+        ("操作时间", fields["operation_time"]),
+        ("项目 ID", fields["portfolio_id"]),
+        ("数据源", fields["source"]),
+    ]
+    body = "\n".join(
+        f"<b>{esc(label)}</b>  {esc(value)}" for label, value in rows
+    )
+    return f"<b>{esc(fields['title'])}</b>\n\n{body}"
+
+
+def build_feishu_card(event: TradeEvent, settings: Settings) -> dict:
+    fields = _event_fields(event, settings)
+    lines = [
+        f"**交易员** {fields['trader_name']}",
+        f"**交易对** {fields['symbol']}",
+        f"**操作方向** {fields['operation']}",
+        f"**成交价格** {fields['price']}",
+        f"**成交数量** {fields['qty']}",
+        f"**成交价值** {fields['notional']}",
+        f"**订单类型** {fields['order_type']}",
+        f"**已实现盈亏** {fields['pnl']}",
+        f"**操作时间** {fields['operation_time']}",
+        f"**项目 ID** {fields['portfolio_id']}",
+        f"**数据源** {fields['source']}",
+    ]
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "template": fields["template"],
+            "title": {
+                "tag": "plain_text",
+                "content": fields["title"],
+            },
+        },
+        "elements": [
+            {
+                "tag": "div",
+                "text": {
+                    "tag": "lark_md",
+                    "content": "\n".join(lines),
+                },
+            }
+        ],
+    }
 
 
 class Notifier:
@@ -66,7 +161,8 @@ class Notifier:
         encoded = urllib.parse.urlencode(
             {
                 "chat_id": self.settings.telegram_chat_id,
-                "text": render_event(event, self.settings),
+                "text": render_telegram_html(event, self.settings),
+                "parse_mode": "HTML",
                 "disable_web_page_preview": "true",
             }
         ).encode("utf-8")
@@ -82,8 +178,8 @@ class Notifier:
     def send_feishu(self, event: TradeEvent) -> None:
         payload = json.dumps(
             {
-                "msg_type": "text",
-                "content": {"text": render_event(event, self.settings)},
+                "msg_type": "interactive",
+                "card": build_feishu_card(event, self.settings),
             },
             ensure_ascii=False,
         ).encode("utf-8")
