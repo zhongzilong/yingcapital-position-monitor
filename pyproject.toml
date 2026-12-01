@@ -8,8 +8,7 @@ version = "4.0.0"
 description = "Monitor configured public Binance lead-trader operation feeds and send Telegram alerts."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
-authors = [{ name = "Ying Capital Monitor" }]
+authors = [{ name = "韩飞" }]
 dependencies = []
 
 [project.scripts]
